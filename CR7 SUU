@@ -1,0 +1,272 @@
+# empty
+wiidiejjd
+org.gradle.jvmargs=-Xmx2G
+org.gradle.parallel=true
+
+minecraft_version=1.21.1
+yarn_mappings=1.21.1+build.3
+loader_version=0.16.10
+fabric_version=0.115.6+1.21.1
+
+mod_version=1.0.0
+maven_group=com.cr7
+archives_base_name=cristiano-ronaldo
+{
+  "schemaVersion": 1,
+  "id": "cr7",
+  "version": "1.0.0",
+  "name": "Cristiano Ronaldo",
+  "description": "Adds Cristiano Ronaldo as a friendly footballer NPC.",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.cr7.mod.RonaldoMod"],
+    "client": ["com.cr7.mod.RonaldoClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.10",
+    "minecraft": "1.21.1",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
+package com.cr7.mod;
+
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
+
+import net.minecraft.entity.EntityType;
+import net.minecraft.entity.SpawnGroup;
+import net.minecraft.entity.attribute.DefaultAttributeContainer;
+import net.minecraft.entity.attribute.EntityAttributes;
+import net.minecraft.registry.Registries;
+import net.minecraft.registry.Registry;
+import net.minecraft.util.Identifier;
+import net.minecraft.text.Text;
+import net.minecraft.sound.SoundEvents;
+import net.minecraft.sound.SoundCategory;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.entity.SpawnReason;
+
+import static net.minecraft.server.command.CommandManager.literal;
+
+public class RonaldoMod implements ModInitializer {
+
+    public static final String MOD_ID = "cr7";
+
+    public static final EntityType<RonaldoEntity> RONALDO =
+        Registry.register(
+            Registries.ENTITY_TYPE,
+            Identifier.of(MOD_ID, "ronaldo"),
+            EntityType.Builder.create(
+                RonaldoEntity::new,
+                SpawnGroup.CREATURE
+            )
+            .dimensions(0.6f, 1.8f)
+            .build("cr7:ronaldo")
+        );
+
+    @Override
+    public void onInitialize() {
+
+        FabricDefaultAttributeRegistry.register(
+            RONALDO,
+            RonaldoEntity.createAttributes()
+        );
+
+        CommandRegistrationCallback.EVENT.register(
+            (dispatcher, registryAccess, environment) -> {
+
+                dispatcher.register(
+                    literal("ronaldo")
+                    .executes(context -> {
+
+                        ServerPlayerEntity player =
+                            context.getSource().getPlayer();
+
+                        ServerWorld world = player.getServerWorld();
+
+                        RonaldoEntity bot = RONALDO.spawn(
+                            world,
+                            player.getBlockPos().offset(
+                                player.getHorizontalFacing()
+                            ),
+                            SpawnReason.COMMAND
+                        );
+
+                        if (bot != null) {
+                            bot.setCustomName(Text.literal("CR7"));
+                            bot.setCustomNameVisible(true);
+
+                            world.playSound(
+                                null,
+                                bot.getBlockPos(),
+                                SoundEvents.ENTITY_VILLAGER_YES,
+                                SoundCategory.NEUTRAL,
+                                1.0f,
+                                1.2f
+                            );
+
+                            context.getSource().sendFeedback(
+                                () -> Text.literal(
+                                    "SIUUUU! Cristiano Ronaldo появился!"
+                                ),
+                                false
+                            );
+                        }
+
+                        return 1;
+                    })
+                );
+            }
+        );
+    }
+}
+package com.cr7.mod;
+
+import net.minecraft.entity.EntityType;
+import net.minecraft.entity.attribute.DefaultAttributeContainer;
+import net.minecraft.entity.attribute.EntityAttributes;
+import net.minecraft.entity.mob.PathAwareEntity;
+import net.minecraft.entity.ai.goal.LookAtEntityGoal;
+import net.minecraft.entity.ai.goal.RandomLookAroundGoal;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.world.World;
+
+public class RonaldoEntity extends PathAwareEntity {
+
+    public RonaldoEntity(
+        EntityType<? extends PathAwareEntity> type,
+        World world
+    ) {
+        super(type, world);
+
+        setPersistent();
+    }
+
+    public static DefaultAttributeContainer.Builder createAttributes() {
+        return PathAwareEntity.createMobAttributes()
+            .add(EntityAttributes.GENERIC_MAX_HEALTH, 20.0)
+            .add(EntityAttributes.GENERIC_MOVEMENT_SPEED, 0.30)
+            .add(EntityAttributes.GENERIC_FOLLOW_RANGE, 32.0);
+    }
+
+    @Override
+    protected void initGoals() {
+
+        goalSelector.add(1, new RonaldoGoal(this, 1.15));
+
+        goalSelector.add(
+            2,
+            new LookAtEntityGoal(this, PlayerEntity.class, 12.0f)
+        );
+
+        goalSelector.add(
+            3,
+            new RandomLookAroundGoal(this)
+        );
+    }
+}
+package com.cr7.mod;
+
+import java.util.EnumSet;
+
+import net.minecraft.entity.ai.goal.Goal;
+import net.minecraft.entity.mob.PathAwareEntity;
+import net.minecraft.entity.player.PlayerEntity;
+
+public class RonaldoGoal extends Goal {
+
+    private final PathAwareEntity bot;
+    private final double speed;
+
+    private PlayerEntity target;
+
+    public RonaldoGoal(PathAwareEntity bot, double speed) {
+        this.bot = bot;
+        this.speed = speed;
+
+        setControls(EnumSet.of(
+            Control.MOVE,
+            Control.LOOK
+        ));
+    }
+
+    @Override
+    public boolean canStart() {
+
+        target = bot.getWorld().getClosestPlayer(bot, 32);
+
+        return target != null
+            && bot.squaredDistanceTo(target) > 6.25;
+    }
+
+    @Override
+    public boolean shouldContinue() {
+
+        return target != null
+            && target.isAlive()
+            && bot.squaredDistanceTo(target) > 6.25
+            && bot.squaredDistanceTo(target) < 1024;
+    }
+
+    @Override
+    public void tick() {
+
+        if (target == null) return;
+
+        bot.getLookControl().lookAt(target, 30, 30);
+
+        bot.getNavigation().startMovingTo(
+            target,
+            speed
+        );
+    }
+
+    @Override
+    public void stop() {
+
+        target = null;
+        bot.getNavigation().stop();
+    }
+}
+package com.cr7.mod;
+
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
+
+import net.minecraft.client.render.entity.MobEntityRenderer;
+import net.minecraft.client.render.entity.model.PlayerEntityModel;
+import net.minecraft.client.render.entity.model.EntityModelLayers;
+import net.minecraft.util.Identifier;
+
+public class RonaldoClient implements ClientModInitializer {
+
+    @Override
+    public void onInitializeClient() {
+
+        EntityRendererRegistry.register(
+            RonaldoMod.RONALDO,
+            context -> new MobEntityRenderer<
+                RonaldoEntity,
+                PlayerEntityModel<RonaldoEntity>
+            >(
+                context,
+                new PlayerEntityModel<>(
+                    context.getPart(EntityModelLayers.PLAYER),
+                    false
+                ),
+                0.5f
+            ) {
+                @Override
+                public Identifier getTexture(RonaldoEntity entity) {
+                    return Identifier.of(
+                        "cr7",
+                        "textures/entity/ronaldo.png"
+                    );
+                }
+            }
+        );
+    }
+}
